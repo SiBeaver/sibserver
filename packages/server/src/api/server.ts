@@ -917,7 +917,7 @@ async function start() {
 
     if (MCP_PATH.test(pathname) && req.method === 'OPTIONS') {
       res.setHeader('Access-Control-Allow-Origin', '*');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', '*');
       res.writeHead(204);
       res.end();
@@ -926,7 +926,7 @@ async function start() {
 
     if (MCP_PATH.test(pathname)) {
       res.setHeader('Access-Control-Allow-Origin', '*');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', '*');
 
       // @sibom r-mp3c — MCP 路由同样要求 Bearer Token；未配置认证时开放内网访问
