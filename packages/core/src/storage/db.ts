@@ -131,6 +131,13 @@ BEGIN
 END $$;
 CREATE INDEX IF NOT EXISTS idx_nodes_fts ON nodes USING GIN(search_vector);
 
+-- WHY 状态分级迁移 A（r-dc6f）：存量 accepted 决策 / established 知识回填 verified，其余 candidate。
+-- 只触缺 why_status 的行（新写入恒带字段，重启不会误改迁移后的新候选）
+UPDATE nodes SET data = data || jsonb_build_object('why_status',
+  CASE WHEN (type = 'decision' AND status = 'accepted') OR (type = 'knowledge' AND status = 'established')
+       THEN 'verified' ELSE 'candidate' END)
+WHERE type IN ('decision', 'knowledge') AND NOT (data ? 'why_status');
+
 -- gap ledger: 派生账（基准 + 约束集 + 差距行 + 证据 + 豁免），可由 (BOM@commit, 约束集@版本, 证据集) 完全重建
 CREATE TABLE IF NOT EXISTS gap_baseline (
   project_id TEXT PRIMARY KEY REFERENCES projects(slug),

@@ -65,6 +65,10 @@ export async function recordDecision(ctx: OperationContext, input: RecordDecisio
       })),
       consequences: input.consequences ?? [],
       superseded_by: null,
+      // @sibom r-dc6f — MCP 写入一律候选，不自动成为权威
+      why_status: 'candidate',
+      confirmed_by: null,
+      confirmed_baseline: null,
     };
 
     await tx.nodes.insert(decision);

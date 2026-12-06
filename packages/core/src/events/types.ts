@@ -22,6 +22,9 @@ export const EventType = z.enum([
   // Knowledge
   'knowledge.recorded',
   'knowledge.invalidated',
+  // WHY 状态置位（r-dc6f）
+  'why.verified',
+  'why.confirmed',
   // Requirement
   'requirement.defined',
   'requirement.status_changed',

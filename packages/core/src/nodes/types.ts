@@ -40,6 +40,10 @@ export type ArtifactStatus = z.infer<typeof ArtifactStatus>;
 export const KnowledgeStatus = z.enum(['tentative', 'established', 'outdated']);
 export type KnowledgeStatus = z.infer<typeof KnowledgeStatus>;
 
+// WHY 状态（r-dc6f）：与实体生命周期正交；harness 只写候选，控制面机械验收置已验证，已确认仅人写入
+export const WhyStatus = z.enum(['candidate', 'verified', 'confirmed']);
+export type WhyStatus = z.infer<typeof WhyStatus>;
+
 export const RequirementStatus = z.enum([
   'proposed', 'accepted', 'in_execution', 'revision_needed', 'satisfied', 'deprecated',
 ]);
@@ -90,6 +94,9 @@ export const DecisionNode = BaseNode.extend({
   alternatives_considered: z.array(AlternativeConsidered).default([]),
   consequences: z.array(z.string()).default([]),
   superseded_by: z.string().nullable().default(null),
+  why_status: WhyStatus.default('candidate'),
+  confirmed_by: z.string().nullable().default(null),
+  confirmed_baseline: z.string().nullable().default(null),
 });
 export type DecisionNode = z.infer<typeof DecisionNode>;
 
@@ -137,6 +144,9 @@ export const KnowledgeNode = BaseNode.extend({
   parent_id: z.string().nullable().default(null),
   pinned: z.boolean().default(false),
   sort_order: z.number().default(0),
+  why_status: WhyStatus.default('candidate'),
+  confirmed_by: z.string().nullable().default(null),
+  confirmed_baseline: z.string().nullable().default(null),
 });
 export type KnowledgeNode = z.infer<typeof KnowledgeNode>;
 

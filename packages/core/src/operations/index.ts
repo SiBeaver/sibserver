@@ -1,6 +1,7 @@
 export { OperationContext } from './context.js';
 export { defineWitem, decomposeWitem, updateWitemStatus } from './witems.js';
 export { recordDecision, updateDecisionStatus } from './decisions.js';
+export { confirmWhy, verifyWhyForRequirementKeys, type WhyConfirmInput } from './why.js';
 export { defineRequirement, updateRequirementStatus, updateRequirementAcceptance } from './requirements.js';
 export { identifyRisk, updateRisk, registerTechDebt } from './risks.js';
 export { recordKnowledge, updateKnowledge, getKnowledgeTree, pinKnowledge, moveKnowledge } from './knowledge.js';

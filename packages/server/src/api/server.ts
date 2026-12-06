@@ -40,6 +40,7 @@ import {
   ConstraintSetInput, ContractProposalInput,
   EvidenceReportInput, ExecutorProfileInput,
   ProposalStatus, WaiverInput, WorkflowTemplateInput,
+  confirmWhy,
 } from '@sibeaver/core';
 
 // ============================================================
@@ -407,6 +408,31 @@ export function createHonoApp(manager: ProjectManager, authToken?: string): Hono
       return json(c, await proposeClaimContractChange(getCtx(slug), c.req.param('id'), parsed.data), 201);
     } catch (e: any) {
       return json(c, { error: e.message }, e instanceof ClaimError ? e.status : 400);
+    }
+  });
+
+  // WHY 确认仅人写入（r-dc6f）：MCP 不暴露；记录确认人与基线锚点
+  app.post('/:project/api/v1/decisions/:id/why-confirm', async (c) => {
+    const slug = c.req.param('project');
+    const body = camelToSnake(await c.req.json()) as { confirmed_by?: string; baseline?: string };
+    try {
+      return json(c, await confirmWhy(getCtx(slug), c.req.param('id'), {
+        confirmed_by: body.confirmed_by ?? '', baseline: body.baseline ?? '',
+      }));
+    } catch (e: any) {
+      return json(c, { error: e.message }, 400);
+    }
+  });
+
+  app.post('/:project/api/v1/knowledge/:id/why-confirm', async (c) => {
+    const slug = c.req.param('project');
+    const body = camelToSnake(await c.req.json()) as { confirmed_by?: string; baseline?: string };
+    try {
+      return json(c, await confirmWhy(getCtx(slug), c.req.param('id'), {
+        confirmed_by: body.confirmed_by ?? '', baseline: body.baseline ?? '',
+      }));
+    } catch (e: any) {
+      return json(c, { error: e.message }, 400);
     }
   });
 

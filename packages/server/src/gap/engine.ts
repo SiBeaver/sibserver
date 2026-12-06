@@ -3,6 +3,7 @@ import { ulid } from 'ulidx';
 import type { OperationContext } from '@sibeaver/core';
 import type { RequirementNode, WitemNode } from '@sibeaver/core';
 import type { EvidenceInput, PatternResult } from '@sibeaver/core';
+import { verifyWhyForRequirementKeys } from '@sibeaver/core';
 import { evaluateConstraint } from '../policies/constraint-evaluator.js';
 import type {
   BomBaselineInput,
@@ -448,11 +449,19 @@ export async function reconcile(
     }
   }
 
+  const resolvedKeys = new Set<string>();
   for (const [identity, row] of existingByIdentity) {
     if (!desiredByIdentity.has(identity)) {
       await ctx.gap.resolveRow(row.id, now);
       result.resolved++;
+      resolvedKeys.add(row.requirement_key);
     }
+  }
+
+  // @sibom r-dc6f — 机械验收通过（键差距全关闭）→ 关联 WHY candidate→verified；只升不降
+  if (resolvedKeys.size > 0) {
+    const stillOpen = new Set((await ctx.gap.getOpenRows()).map(r => r.requirement_key));
+    await verifyWhyForRequirementKeys(ctx, [...resolvedKeys].filter(k => !stillOpen.has(k)));
   }
 
   // 账本视图级版本：按规格记录最后一次对账所用版本（含 null；行列版本始终以行为准）

@@ -52,7 +52,7 @@ describe('MCP 响应瘦身', () => {
     }) as { content: Array<{ text: string }> };
     const data = JSON.parse(res.content[0].text);
     expect(data.decision).toEqual({
-      id: expect.any(String), type: 'decision', title: 't', status: 'accepted',
+      id: expect.any(String), type: 'decision', title: 't', status: 'accepted', whyStatus: 'candidate',
     });
     expect(data.risksCreated[0]).toEqual({
       id: expect.any(String), type: 'risk', title: 'r1', status: 'identified',

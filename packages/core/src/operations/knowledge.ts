@@ -50,6 +50,10 @@ export async function recordKnowledge(ctx: OperationContext, input: RecordKnowle
       parent_id: input.parent_id ?? null,
       pinned: input.pinned ?? false,
       sort_order: 0,
+      // @sibom r-dc6f — MCP 写入一律候选，不自动成为权威
+      why_status: 'candidate',
+      confirmed_by: null,
+      confirmed_baseline: null,
     };
 
     await tx.nodes.insert(knowledge);
