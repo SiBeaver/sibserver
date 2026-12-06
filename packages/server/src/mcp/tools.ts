@@ -39,6 +39,7 @@ import {
   createClaim, getClaim, listClaims, narrowClaimBoundary,
   proposeClaimContractChange, releaseClaim, renewClaim, reportClaim, revokeClaim,
 } from '../claims/engine.js';
+import { buildContextPack } from '../operations/context-pack.js';
 
 /** Wrap result: apply camelCase transform + JSON serialize for MCP text output */
 function jsonResult(data: unknown) {
@@ -1009,6 +1010,17 @@ const TOOL_CATALOG: ToolDef[] = [
       query: z.string().describe('搜索关键词'),
     },
     run: (ctx, args) => fullTextSearch(ctx, args.query),
+  },
+  // @sibom r-cx1a — 拉取式任务级上下文装配入口（task 或 requirement_key），不推送
+  {
+    name: 'context_pack',
+    description: '任务级上下文指针单次装配（非穷尽）：选中规则/相关 WHY/open gap/活跃 claim/@sibom 锚点，每项带选择依据与状态；不含正文，正文经现有通道自取',
+    shape: {
+      task: z.string().optional().describe('任务描述（与 requirement_key 至少提供一个）'),
+      requirement_key: z.string().optional().describe('需求键（domain/req）'),
+      budget_tokens: z.number().int().min(200).max(8000).optional().describe('输出 token 预算，默认 3000；超限裁剪并标注'),
+    },
+    run: (ctx, args) => buildContextPack(ctx, args),
   },
 ];
 

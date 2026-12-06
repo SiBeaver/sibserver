@@ -166,6 +166,7 @@ describe('MCP 工具目录单源（scoped/global 同步）', () => {
       'get_project_state', 'cockpit', 'get_node_context', 'search_nodes', 'get_roadmap',
       'witem_progress', 'decision_trail', 'knowledge_trail', 'knowledge_map',
       'stale_items', 'current_blockers', 'recent_activity', 'full_text_search',
+      'context_pack',
     ];
     expect(sharedScoped.map(t => t.name).sort()).toEqual([...catalogNames].sort());
     expect(sharedGlobal.map(t => t.name).sort()).toEqual([...catalogNames].sort());
