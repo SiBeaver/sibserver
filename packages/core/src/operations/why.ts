@@ -14,7 +14,8 @@ export interface WhyConfirmInput {
 
 type WhyNode = DecisionNode | KnowledgeNode;
 
-const STALE_STATUSES = new Set(['superseded', 'outdated', 'deprecated']);
+// failed = 被证伪转历史（r-dc3c），与 superseded/outdated/deprecated 同不参与权威置位
+const STALE_STATUSES = new Set(['superseded', 'outdated', 'deprecated', 'failed']);
 
 function isWhyNode(node: CognitiveNode): node is WhyNode {
   return node.type === 'decision' || node.type === 'knowledge';
@@ -69,15 +70,17 @@ export async function verifyWhyForRequirementKeys(ctx: OperationContext, keys: s
     if (!node || !isWhyNode(node)) return;
     if (STALE_STATUSES.has(node.status)) return;
     if ((node.why_status ?? 'candidate') !== 'candidate') return;
-    const updated: WhyNode = { ...node, why_status: 'verified', updated_at: now };
-    await ctx.nodes.update(updated);
-    await ctx.events.emit({
-      event_type: 'why.verified',
-      operation: 'reconcile_verify',
-      node_id: node.id,
-      node_type: node.type,
-      payload: { requirement_keys: keys },
-      diff: [{ field: 'why_status', old_value: 'candidate', new_value: 'verified' }],
+    await ctx.withTx(async (tx) => {
+      const updated: WhyNode = { ...node, why_status: 'verified', updated_at: now };
+      await tx.nodes.update(updated);
+      await tx.events.emit({
+        event_type: 'why.verified',
+        operation: 'reconcile_verify',
+        node_id: node.id,
+        node_type: node.type,
+        payload: { requirement_keys: keys },
+        diff: [{ field: 'why_status', old_value: 'candidate', new_value: 'verified' }],
+      });
     });
     verified.push(node.id);
   };

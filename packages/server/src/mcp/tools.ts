@@ -187,6 +187,7 @@ function slimStateNode(node: Record<string, unknown>): Record<string, unknown> {
     ['type', ['type']],
     ['title', ['title']],
     ['status', ['status']],
+    ['whyStatus', ['whyStatus', 'why_status']],
     ['priority', ['priority']],
     ['severity', ['severity']],
     ['likelihood', ['likelihood']],

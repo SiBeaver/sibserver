@@ -123,11 +123,14 @@ describe('WHY 状态分级（r-dc6f）', () => {
     await confirmWhy(ctx, confirmed.decision.id, { confirmed_by: 'yondql', baseline: 'ddd4444' });
     const stale = await recordDecision(ctx, { title: '失效决策', context: 'c', rationale: 'r' });
     await ctx.nodes.update({ ...(stale.decision), status: 'superseded' });
+    const failed = await recordDecision(ctx, { title: '证伪决策', context: 'c', rationale: 'r' });
+    await ctx.nodes.update({ ...(failed.decision), status: 'failed' });
     const knowledge = await recordKnowledge(ctx, { title: '直连知识', description: 'd', domain: 'test', source: 's' });
 
     await ctx.edges.insert(edge('01EC', candidate.decision.id, '01WITEMX', 'relates_to'));
     await ctx.edges.insert(edge('01EK', confirmed.decision.id, '01WITEMX', 'relates_to'));
     await ctx.edges.insert(edge('01ES', stale.decision.id, '01WITEMX', 'relates_to'));
+    await ctx.edges.insert(edge('01EX', failed.decision.id, '01WITEMX', 'relates_to'));
     await ctx.edges.insert(edge('01ED', knowledge.knowledge.id, '01REQX', 'relates_to'));
 
     await reportEvidence(ctx, {
@@ -142,6 +145,8 @@ describe('WHY 状态分级（r-dc6f）', () => {
     expect(cAfter?.type === 'decision' && cAfter.why_status).toBe('confirmed');
     const sAfter = await ctx.nodes.getById(stale.decision.id);
     expect(sAfter?.type === 'decision' && sAfter.why_status).toBe('candidate');
+    const fAfter = await ctx.nodes.getById(failed.decision.id);
+    expect(fAfter?.type === 'decision' && fAfter.why_status).toBe('candidate');
     const events = await ctx.eventStore.getByNode(candidate.decision.id);
     expect(events.some(e => e.event_type === 'why.verified')).toBe(true);
   });

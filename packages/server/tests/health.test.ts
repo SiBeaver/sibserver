@@ -11,7 +11,7 @@ describe('health', () => {
       apiSpecVersion: string;
       capabilities: string[];
     };
-    expect(data.apiSpecVersion).toBe('2.1.0');
+    expect(data.apiSpecVersion).toBe('2.2.0');
     expect(data.capabilities).toEqual(expect.arrayContaining([
       'knowledge_trail', 'claims',
     ]));

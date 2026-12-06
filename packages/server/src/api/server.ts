@@ -414,8 +414,8 @@ export function createHonoApp(manager: ProjectManager, authToken?: string): Hono
   // WHY 确认仅人写入（r-dc6f）：MCP 不暴露；记录确认人与基线锚点
   app.post('/:project/api/v1/decisions/:id/why-confirm', async (c) => {
     const slug = c.req.param('project');
-    const body = camelToSnake(await c.req.json()) as { confirmed_by?: string; baseline?: string };
     try {
+      const body = camelToSnake(await c.req.json()) as { confirmed_by?: string; baseline?: string };
       return json(c, await confirmWhy(getCtx(slug), c.req.param('id'), {
         confirmed_by: body.confirmed_by ?? '', baseline: body.baseline ?? '',
       }));
@@ -426,8 +426,8 @@ export function createHonoApp(manager: ProjectManager, authToken?: string): Hono
 
   app.post('/:project/api/v1/knowledge/:id/why-confirm', async (c) => {
     const slug = c.req.param('project');
-    const body = camelToSnake(await c.req.json()) as { confirmed_by?: string; baseline?: string };
     try {
+      const body = camelToSnake(await c.req.json()) as { confirmed_by?: string; baseline?: string };
       return json(c, await confirmWhy(getCtx(slug), c.req.param('id'), {
         confirmed_by: body.confirmed_by ?? '', baseline: body.baseline ?? '',
       }));
@@ -876,7 +876,7 @@ ${existingSummary || '（暂无）'}
     status: 'ok',
     service: 'sibeaver',
     version: '0.2.0',
-    apiSpecVersion: '2.1.0',
+    apiSpecVersion: '2.2.0',
     buildCommit: process.env.GIT_COMMIT || process.env.SIB_BUILD_COMMIT || null,
     capabilities: [
       'knowledge_trail',
