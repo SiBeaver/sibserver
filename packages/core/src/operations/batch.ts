@@ -51,7 +51,7 @@ export async function batchOperations(
     const handler = handlers[item.op];
 
     if (!handler) {
-      results.push({ index: i, op: item.op, success: false, error: `Unknown operation: ${item.op}` });
+      results.push({ index: i, op: item.op, success: false, error: `Unknown operation: ${item.op}. Allowed operations: ${Object.keys(handlers).join(', ')}` });
       failed++;
       continue;
     }
