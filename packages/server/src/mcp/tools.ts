@@ -325,6 +325,14 @@ const EVIDENCE_REPORT_SHAPE = {
   items: z.array(z.object({
     source_id: z.string().describe('证据源 ID：constraint:{id} / sibom-tags'),
     payload: z.unknown().describe('证据载荷（constraint: {matched,total} 或 {value}；sibom-tags: {rules:[{id,file}]}）'),
+    provenance: z.object({
+      executor_id: z.string().describe('产生观测的执行者（harness 或外部工具）'),
+      run_ref: z.string().describe('运行/会话引用，用于重放与归因'),
+      claim_id: z.string().optional().describe('责任认领 ID；无认领的运行证据可省略，以 executor_id+run_ref 归因（r-re2b）'),
+      service: z.string().optional().describe('观测针对的服务（运行证据来源，区别于 affectedFacts）'),
+      host: z.string().optional().describe('观测产生的主机'),
+      observed_at: z.string().optional().describe('观测产生时间（ISO），区别于 reported_at 上报时间'),
+    }).describe('来源归因（r-ec1a/r-re2b）；控制面只记录不推断，不入约束 payload，不参与指纹'),
     reported_at: z.string().optional().describe('上报时间（ISO），缺省取服务器当前时间'),
     baseline_commit: z.string().optional().describe('观测对照的基线 commit，缺省取当前基线'),
   })).describe('证据项列表'),
@@ -515,6 +523,7 @@ const TOOL_CATALOG: ToolDef[] = [
       consequences: z.array(z.string()).optional().describe('接受的代价'),
       related_witems: z.array(z.string()).optional().describe('关联目标'),
       supersedes: z.string().optional().describe('取代的旧决策 ID'),
+      invalidation_trigger: z.string().nullable().optional().describe('失效触发条件（r-wc2b）：此 WHY 不再成立的条件；路径变更/基线前移决策必录，why lint 查存在性；与生命周期及 whyStatus 正交，不自行改状态'),
       risks_created: z.array(z.object({
         title: z.string(), description: z.string(),
         likelihood: z.enum(['low', 'medium', 'high']),
@@ -872,6 +881,7 @@ const TOOL_CATALOG: ToolDef[] = [
       scope: z.enum(['project', 'domain']).optional().describe('知识范围：project=项目特定，domain=可跨项目复用的领域经验'),
       derived_from: z.array(z.string()).optional().describe('来源工作项 ID（witem），可选——知识可挂工作项留痕，也可独立沉淀'),
       invalidates: z.array(z.string()).optional().describe('被此知识取代的旧知识 ID'),
+      invalidation_trigger: z.string().nullable().optional().describe('失效触发条件（r-wc2b）：此知识不再成立的条件；与生命周期及 whyStatus 正交，不自行改状态'),
       tags: z.array(z.string()).optional().describe('标签'),
     },
     run: (ctx, args) => recordKnowledge(ctx, args),

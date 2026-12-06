@@ -97,6 +97,8 @@ export const DecisionNode = BaseNode.extend({
   why_status: WhyStatus.default('candidate'),
   confirmed_by: z.string().nullable().default(null),
   confirmed_baseline: z.string().nullable().default(null),
+  // 失效触发（r-wc2b）：写入方提供，描述本 WHY 不再成立的条件；与生命周期 status 及 why_status 正交
+  invalidation_trigger: z.string().nullable().default(null),
 });
 export type DecisionNode = z.infer<typeof DecisionNode>;
 
@@ -147,6 +149,8 @@ export const KnowledgeNode = BaseNode.extend({
   why_status: WhyStatus.default('candidate'),
   confirmed_by: z.string().nullable().default(null),
   confirmed_baseline: z.string().nullable().default(null),
+  // 失效触发（r-wc2b）：写入方提供，仅存储不强制；与生命周期 status 及 why_status 正交
+  invalidation_trigger: z.string().nullable().default(null),
 });
 export type KnowledgeNode = z.infer<typeof KnowledgeNode>;
 

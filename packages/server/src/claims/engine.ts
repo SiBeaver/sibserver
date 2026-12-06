@@ -275,6 +275,12 @@ export async function reportClaim(
     fingerprint: fingerprint(payload),
     reported_at: now,
     baseline_commit: claim.baseline_commit,
+    // r-ea4d：证据携带产生它的认领与执行者归因；run_ref 取会话原生 id，缺省回落到认领租约 id
+    provenance: {
+      claim_id: id,
+      executor_id: claim.executor,
+      run_ref: claim.session_ref?.native_id ?? id,
+    },
   });
 
   if (outOfScope.length > 0) {

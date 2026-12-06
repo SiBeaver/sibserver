@@ -25,6 +25,8 @@ export interface RecordKnowledgeInput {
   pinned?: boolean;
   derived_from?: string[];
   invalidates?: string[];
+  // 失效触发（r-wc2b）：写入方可选提供，缺省 null；知识仅存储不强制
+  invalidation_trigger?: string | null;
   tags?: string[];
 }
 
@@ -54,6 +56,8 @@ export async function recordKnowledge(ctx: OperationContext, input: RecordKnowle
       why_status: 'candidate',
       confirmed_by: null,
       confirmed_baseline: null,
+      // @sibom r-wc2b — 失效触发直接取写入方输入存储，不改生命周期/whyStatus
+      invalidation_trigger: input.invalidation_trigger ?? null,
     };
 
     await tx.nodes.insert(knowledge);

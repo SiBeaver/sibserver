@@ -161,6 +161,27 @@ describe('Operations Layer', () => {
       expect(oldNode!.status).toBe('superseded');
       expect(result.edges_created.some(e => e.relation === 'supersedes')).toBe(true);
     });
+
+    it('应该持久化写入方提供的 invalidation_trigger 并读回（r-wc2b）', async () => {
+      const result = await recordDecision(ctx, {
+        title: '路径决策', context: 'ctx', rationale: 'r',
+        alternatives_considered: [{ option: '备选A', reason_rejected: '成本过高' }],
+        invalidation_trigger: '当基线前移使备选A成本低于当前方案时失效',
+      });
+      expect(result.decision.invalidation_trigger).toBe('当基线前移使备选A成本低于当前方案时失效');
+      const stored = await ctx.nodes.getById(result.decision.id);
+      expect(stored?.type === 'decision' && stored.invalidation_trigger).toBe('当基线前移使备选A成本低于当前方案时失效');
+      // 与生命周期 / whyStatus 正交：写入失效触发不改状态
+      expect(result.decision.status).toBe('accepted');
+      expect(result.decision.why_status).toBe('candidate');
+    });
+
+    it('invalidation_trigger 缺省为 null', async () => {
+      const result = await recordDecision(ctx, { title: '无触发决策', context: 'ctx', rationale: 'r' });
+      expect(result.decision.invalidation_trigger).toBeNull();
+      const stored = await ctx.nodes.getById(result.decision.id);
+      expect(stored?.type === 'decision' && stored.invalidation_trigger).toBeNull();
+    });
   });
 
   describe('updateDecisionStatus', () => {
@@ -295,6 +316,21 @@ describe('Operations Layer', () => {
         title: '无锚知识', description: '内容', domain: 'test', source: 'src',
         derived_from: [d.decision.id],
       })).rejects.toThrow('来源节点不存在或类型不符');
+    });
+
+    it('应该持久化写入方提供的 invalidation_trigger 并读回（r-wc2b）', async () => {
+      const result = await recordKnowledge(ctx, {
+        title: '失效知识', description: '内容', domain: 'test', source: 'src',
+        invalidation_trigger: '当上游 API 升级到 v2 时失效',
+      });
+      expect(result.knowledge.invalidation_trigger).toBe('当上游 API 升级到 v2 时失效');
+      const stored = await ctx.nodes.getById(result.knowledge.id);
+      expect(stored?.type === 'knowledge' && stored.invalidation_trigger).toBe('当上游 API 升级到 v2 时失效');
+    });
+
+    it('invalidation_trigger 缺省为 null', async () => {
+      const result = await recordKnowledge(ctx, { title: '无触发知识', description: '内容', domain: 'test', source: 'src' });
+      expect(result.knowledge.invalidation_trigger).toBeNull();
     });
   });
 

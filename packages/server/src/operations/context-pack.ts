@@ -3,7 +3,7 @@
  * 只回指针（ID/标题/状态/选择依据），不回正文；
  * 选择机制：图遍历为主（需求键子树 + deps 闭包 + ≤2 跳图边），全文检索只做任务描述入口。
  */
-import { fullTextSearch, type OperationContext, type CognitiveNode } from '@sibeaver/core';
+import { fullTextSearch, type OperationContext, type CognitiveNode, type RequirementNode } from '@sibeaver/core';
 import { listGaps } from '../gap/engine.js';
 import { listClaims } from '../claims/engine.js';
 
@@ -130,7 +130,7 @@ export async function buildContextPack(ctx: OperationContext, input: ContextPack
   };
   for (const node of directWhy) addWhy(node, '全文直接命中');
   const reqNodes = (await ctx.nodes.getByType('requirement'))
-    .filter(n => n.source_detail !== null && selected.has(n.source_detail));
+    .filter((n): n is RequirementNode => n.type === 'requirement' && n.source_detail !== null && selected.has(n.source_detail));
   for (const reqNode of reqNodes) {
     const key = reqNode.source_detail as string;
     for (const edge of await ctx.edges.getByNode(reqNode.id)) {

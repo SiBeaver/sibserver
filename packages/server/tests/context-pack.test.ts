@@ -86,7 +86,7 @@ describe('上下文装配 context_pack', () => {
       isolation_mode: 'workspace', isolation_id: 'test',
     });
     await reportEvidence(ctx, {
-      items: [{ source_id: 'sibom-tags', payload: { rules: [{ id: 'r-aaaa', file: 'src/a.ts' }] } }],
+      items: [{ source_id: 'sibom-tags', payload: { rules: [{ id: 'r-aaaa', file: 'src/a.ts' }] }, provenance: { executor_id: 'ctx-pack-test', run_ref: 'test-run' } }],
     }, NOW);
 
     const pack = await buildContextPack(ctx, { requirement_key: 'dom/req-a' });

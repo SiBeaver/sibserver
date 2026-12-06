@@ -118,12 +118,27 @@ export interface GapRowRecord {
 //   constraint:{constraintId}          → { matched, total } 或 { value }
 //   sibom-tags                         → { rules: [{ id, file }] }（@sibom 规则认领）
 
+// @sibom r-ec1a — 每条观测携带执行者与运行归因，控制面只记录不推断
+// @sibom r-re2b — claim_id 可选：无认领的运行证据以执行会话/工具身份（executor_id+run_ref）归因
+// 内部 snake_case，出口经 snakeToCamel 转 camelCase（executorId 等）。provenance 是归因元数据，不参与指纹、不并入 payload。
+export const EvidenceProvenance = z.object({
+  executor_id: z.string().min(1),
+  run_ref: z.string().min(1),
+  claim_id: z.string().min(1).optional(),
+  service: z.string().optional(),
+  host: z.string().optional(),
+  observed_at: z.string().optional(),
+});
+export type EvidenceProvenance = z.infer<typeof EvidenceProvenance>;
+
 export const EvidenceItemInput = z.object({
   source_id: z.string(),
   payload: z.unknown(),
   reported_at: z.string().optional(),
   /** 观测对照的基线 commit（r-el3c）；缺省取当前基线 */
   baseline_commit: z.string().optional(),
+  /** 来源归因（r-ec1a / r-re2b）：必填；旧上报方缺省会被拒（迁移强制，与服务端同版发布） */
+  provenance: EvidenceProvenance,
 });
 export type EvidenceItemInput = z.infer<typeof EvidenceItemInput>;
 
@@ -141,6 +156,8 @@ export interface EvidenceRecord {
   fingerprint: string;
   reported_at: string;
   baseline_commit: string | null;
+  /** 来源归因；本版本前上报的旧行为 null（r-ec1a / r-ec6f） */
+  provenance: EvidenceProvenance | null;
 }
 
 /** gap_evidence_log 行（append-only 留痕，r-el3c） */
@@ -151,6 +168,8 @@ export interface EvidenceLogRecord {
   fingerprint: string;
   reported_at: string;
   baseline_commit: string | null;
+  /** 来源归因；本版本前上报的旧行为 null（r-ec1a / r-ec6f） */
+  provenance: EvidenceProvenance | null;
   created_at: string;
 }
 

@@ -232,6 +232,8 @@ CREATE TABLE IF NOT EXISTS gap_evidence (
   PRIMARY KEY (project_id, source_id)
 );
 ALTER TABLE gap_evidence ADD COLUMN IF NOT EXISTS baseline_commit TEXT;
+-- 证据来源归因（r-ec1a / r-re2b）：JSONB blob（snake_case 键），旧行为 NULL
+ALTER TABLE gap_evidence ADD COLUMN IF NOT EXISTS provenance JSONB;
 
 -- 证据上报 append-only 留痕（r-el3c：基线前移后旧版本关联可查）
 CREATE TABLE IF NOT EXISTS gap_evidence_log (
@@ -244,6 +246,7 @@ CREATE TABLE IF NOT EXISTS gap_evidence_log (
   baseline_commit TEXT,
   created_at TEXT NOT NULL
 );
+ALTER TABLE gap_evidence_log ADD COLUMN IF NOT EXISTS provenance JSONB;
 CREATE INDEX IF NOT EXISTS idx_gap_evidence_log_source ON gap_evidence_log(project_id, source_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS gap_waivers (

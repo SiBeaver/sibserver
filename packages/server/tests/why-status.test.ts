@@ -134,7 +134,7 @@ describe('WHY 状态分级（r-dc6f）', () => {
     await ctx.edges.insert(edge('01ED', knowledge.knowledge.id, '01REQX', 'relates_to'));
 
     await reportEvidence(ctx, {
-      items: [{ source_id: 'sibom-tags', payload: { rules: [{ id: 'r-xxxx', file: 'src/x.ts' }] } }],
+      items: [{ source_id: 'sibom-tags', payload: { rules: [{ id: 'r-xxxx', file: 'src/x.ts' }] }, provenance: { executor_id: 'why-test', run_ref: 'test-run' } }],
     }, NOW);
 
     const after = await ctx.nodes.getById(candidate.decision.id);
@@ -196,5 +196,35 @@ describe('WHY 状态分级（r-dc6f）', () => {
     const data = JSON.parse(res.content[0].text) as { results: Array<{ whyStatus?: string }> };
     expect(data.results.length).toBeGreaterThan(0);
     expect(data.results[0].whyStatus).toBe('candidate');
+  });
+
+  it('invalidationTrigger：写入方提供经 REST camelCase 返回，缺省 null（r-wc2b）', async () => {
+    const d = await recordDecision(ctx, {
+      title: '路径决策', context: 'c', rationale: 'r',
+      alternatives_considered: [{ option: '备选', reason_rejected: '成本高' }],
+      invalidation_trigger: '基线前移使备选更优时失效',
+    });
+    const res = await app.request(`/default/api/v1/nodes/${d.decision.id}`);
+    expect(res.status).toBe(200);
+    const data = await res.json() as { node: { invalidationTrigger: string | null; whyStatus: string; status: string } };
+    expect(data.node.invalidationTrigger).toBe('基线前移使备选更优时失效');
+    // 与生命周期 / whyStatus 正交
+    expect(data.node.whyStatus).toBe('candidate');
+    expect(data.node.status).toBe('accepted');
+
+    const k = await recordKnowledge(ctx, {
+      title: '知识', description: 'd', domain: 'test', source: 's',
+      invalidation_trigger: '上游升级时失效',
+    });
+    const kres = await app.request(`/default/api/v1/nodes/${k.knowledge.id}`);
+    const kdata = await kres.json() as { node: { invalidationTrigger: string | null } };
+    expect(kdata.node.invalidationTrigger).toBe('上游升级时失效');
+
+    // 缺省 null；列表端点同样 camelCase
+    const plain = await recordDecision(ctx, { title: '无触发', context: 'c', rationale: 'r' });
+    const list = await app.request('/default/api/v1/nodes?type=decision');
+    const rows = await list.json() as Array<{ id: string; invalidationTrigger: string | null }>;
+    expect(rows.find(r => r.id === plain.decision.id)?.invalidationTrigger).toBeNull();
+    expect(rows.find(r => r.id === d.decision.id)?.invalidationTrigger).toBe('基线前移使备选更优时失效');
   });
 });

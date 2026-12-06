@@ -24,6 +24,8 @@ export interface RecordDecisionInput {
   consequences?: string[];
   related_witems?: string[];
   supersedes?: string;
+  // 失效触发（r-wc2b）：写入方可选提供，缺省 null；路径决策（含备选）应记录，why lint 校验存在性
+  invalidation_trigger?: string | null;
   risks_created?: {
     title: string;
     description: string;
@@ -69,6 +71,8 @@ export async function recordDecision(ctx: OperationContext, input: RecordDecisio
       why_status: 'candidate',
       confirmed_by: null,
       confirmed_baseline: null,
+      // @sibom r-wc2b — 失效触发直接取写入方输入存储，不改生命周期/whyStatus
+      invalidation_trigger: input.invalidation_trigger ?? null,
     };
 
     await tx.nodes.insert(decision);

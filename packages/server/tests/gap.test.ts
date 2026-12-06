@@ -6,16 +6,18 @@ import {
   setBaseline, reportEvidence, reconcile, listGaps, listConstraintSets, buildEvidenceScene,
   fingerprint, signWaiversByCondition, registerConstraintSet,
 } from '../src/gap/engine.js';
-import { camelToSnake } from '../src/api/transforms.js';
+import { camelToSnake, snakeToCamel } from '../src/api/transforms.js';
 import { createSiBeaverApp } from '../src/api/server.js';
 import { registerTools } from '../src/mcp/tools.js';
 import {
-  BomBaselineInput,
-  type BomConstraint, type BomSnapshot, type EvidenceReportInput,
+  BomBaselineInput, EvidenceReportInput,
+  type BomConstraint, type BomSnapshot, type EvidenceProvenance,
 } from '@sibeaver/core';
 
 const NOW = '2026-07-28T02:00:00.000Z';
 const LATER = '2026-07-28T03:00:00.000Z';
+/** 既有上报测试的缺省归因（内部 snake_case）；显式 provenance 优先 */
+const TEST_PROVENANCE: EvidenceProvenance = { executor_id: 'gap-test', run_ref: 'test-run' };
 
 function schemaSqlSansVector(): string {
   return SCHEMA_SQL.split('\n').filter(l => !/^\s*CREATE EXTENSION/i.test(l)).join('\n');
@@ -84,8 +86,14 @@ describe('Gap 引擎三方对账', () => {
     }, now);
   };
 
-  const report = async (items: EvidenceReportInput['items'], now: string) =>
-    reportEvidence(ctx, { items, ...(currentSetId ? { constraint_set_id: currentSetId } : {}) }, now);
+  const report = async (
+    items: Array<Omit<EvidenceReportInput['items'][number], 'provenance'> & { provenance?: EvidenceProvenance }>,
+    now: string,
+  ) =>
+    reportEvidence(ctx, {
+      items: items.map(it => ({ ...it, provenance: it.provenance ?? TEST_PROVENANCE })),
+      ...(currentSetId ? { constraint_set_id: currentSetId } : {}),
+    }, now);
 
   const reconcileAll = async (now: string) =>
     reconcile(ctx, undefined, now, currentSetId ?? undefined);
@@ -740,7 +748,7 @@ describe('Gap 引擎三方对账', () => {
   it('r-vb2b：证据上报不推进基线；约束证据缺约束集版本被拒', async () => {
     await baseline(bomV1(), NOW);
     await expect(reportEvidence(ctx, {
-      items: [{ source_id: 'constraint:c1', payload: { matched: 2, total: 5 } }],
+      items: [{ source_id: 'constraint:c1', payload: { matched: 2, total: 5 }, provenance: TEST_PROVENANCE }],
     }, LATER)).rejects.toThrow(/constraint_set_id/);
     // 无约束证据的上报同样不推进基线
     await report([{ source_id: 'sibom-tags', payload: { rules: [] } }], LATER);
@@ -823,6 +831,74 @@ describe('Gap 引擎三方对账', () => {
     await dbSql.unsafe('DELETE FROM gap_rows');
     await reconcileAll(LATER);
     expect((await ctx.gap.getOpenRows()).map(identity).sort()).toEqual(before);
+  });
+
+  // ── r-ec1a / r-re2b / r-ec5e / r-ec6f：证据来源归因 provenance ──
+
+  it('r-ec1a：缺 provenance 的证据上报被拒（迁移强制）', () => {
+    const parsed = EvidenceReportInput.safeParse({
+      items: [{ source_id: 'constraint:c1', payload: { matched: 2, total: 5 } }],
+    });
+    expect(parsed.success).toBe(false);
+    // HTTP 白名单对旧上报方产出 provenance: undefined，同样被必填校验拒
+    const viaHttp = EvidenceReportInput.safeParse({
+      items: [{ source_id: 'constraint:c1', payload: { matched: 2, total: 5 }, provenance: camelToSnake(undefined) }],
+    });
+    expect(viaHttp.success).toBe(false);
+  });
+
+  it('r-re2b：claim_id 可选——仅 executor_id + run_ref 通过校验', () => {
+    const parsed = EvidenceReportInput.safeParse({
+      items: [{ source_id: 'sibom-tags', payload: { rules: [] }, provenance: { executor_id: 'inspector', run_ref: 'run-9' } }],
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.items[0].provenance.claim_id).toBeUndefined();
+      expect(parsed.data.items[0].provenance.executor_id).toBe('inspector');
+    }
+  });
+
+  it('r-ec6f：provenance 存储后经 getEvidenceHistory 读回（内部 snake_case，出口 camelCase）', async () => {
+    await baseline(bomV1(), NOW);
+    const prov: EvidenceProvenance = {
+      executor_id: 'gap-test', run_ref: 'run-1', claim_id: 'claim-1',
+      service: 'sibs', host: 'h1', observed_at: LATER,
+    };
+    await report([{ source_id: 'constraint:c1', payload: { matched: 2, total: 5 }, provenance: prov }], LATER);
+    const history = await ctx.gap.getEvidenceHistory('constraint:c1');
+    expect(history).toHaveLength(1);
+    expect(history[0].provenance).toEqual(prov);
+    // 出口经 snakeToCamel → camelCase（与 spec EvidenceLogRecord 输出一致）
+    const apiRow = snakeToCamel(history[0]) as { provenance: Record<string, unknown> };
+    expect(apiRow.provenance).toEqual({
+      executorId: 'gap-test', runRef: 'run-1', claimId: 'claim-1',
+      service: 'sibs', host: 'h1', observedAt: LATER,
+    });
+  });
+
+  it('r-ec5e：同 payload 不同 provenance → 指纹相同 → 跳过（不刷新归因/留痕）', async () => {
+    await baseline(bomV1(), NOW);
+    const r1 = await report([{ source_id: 'constraint:c1', payload: { matched: 2, total: 5 }, provenance: { executor_id: 'e1', run_ref: 'run-1' } }], LATER);
+    expect(r1.accepted).toBe(1);
+    const r2 = await report([{ source_id: 'constraint:c1', payload: { matched: 2, total: 5 }, provenance: { executor_id: 'e2', run_ref: 'run-2' } }], LATER);
+    expect(r2.accepted).toBe(0);
+    expect(r2.skipped).toBe(1);
+    // 首次观测的归因 stands：留痕只有一条，provenance 仍是 e1/run-1
+    const history = await ctx.gap.getEvidenceHistory('constraint:c1');
+    expect(history).toHaveLength(1);
+    expect(history[0].provenance).toEqual({ executor_id: 'e1', run_ref: 'run-1' });
+  });
+
+  it('迁移：旧行 provenance 为 NULL 时读回 null 不报错', async () => {
+    await baseline(bomV1(), NOW);
+    await report([{ source_id: 'constraint:c1', payload: { matched: 2, total: 5 } }], LATER);
+    // 模拟本版本前上报的旧行：provenance 列为 SQL NULL
+    await dbSql.unsafe("UPDATE gap_evidence SET provenance = NULL WHERE source_id = 'constraint:c1'");
+    await dbSql.unsafe("UPDATE gap_evidence_log SET provenance = NULL WHERE source_id = 'constraint:c1'");
+    const ev = await ctx.gap.getEvidence('constraint:c1');
+    expect(ev?.provenance).toBeNull();
+    const history = await ctx.gap.getEvidenceHistory('constraint:c1');
+    expect(history[0].provenance).toBeNull();
   });
 
   // ── 迁移幂等 ──────────────────────────────────────────────

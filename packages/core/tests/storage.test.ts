@@ -212,6 +212,7 @@ describe('Storage Layer', () => {
         fingerprint: 'fp1',
         reported_at: new Date().toISOString(),
         baseline_commit: null,
+        provenance: null,
       });
 
       const [row] = await sql`

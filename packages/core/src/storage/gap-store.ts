@@ -3,6 +3,7 @@ import { BomSnapshot } from '../gap/types.js';
 import type {
   ConstraintSetRecord,
   EvidenceLogRecord,
+  EvidenceProvenance,
   EvidenceRecord,
   GapRowRecord,
   GapStateRecord,
@@ -56,19 +57,22 @@ export class GapStore {
   async upsertEvidence(record: EvidenceRecord): Promise<void> {
     await this.sql.begin(async (tx) => {
       await tx`
-        INSERT INTO gap_evidence (project_id, source_id, payload, fingerprint, reported_at, baseline_commit)
+        INSERT INTO gap_evidence (project_id, source_id, payload, fingerprint, reported_at, baseline_commit, provenance)
         VALUES (${this.projectId}, ${record.source_id}, ${tx.json(record.payload as JsonbParam)},
-                ${record.fingerprint}, ${record.reported_at}, ${record.baseline_commit ?? null})
+                ${record.fingerprint}, ${record.reported_at}, ${record.baseline_commit ?? null},
+                ${record.provenance === null ? null : tx.json(record.provenance as unknown as JsonbParam)})
         ON CONFLICT (project_id, source_id) DO UPDATE SET
           payload = excluded.payload,
           fingerprint = excluded.fingerprint,
           reported_at = excluded.reported_at,
-          baseline_commit = excluded.baseline_commit
+          baseline_commit = excluded.baseline_commit,
+          provenance = excluded.provenance
       `;
       await tx`
-        INSERT INTO gap_evidence_log (project_id, source_id, payload, fingerprint, reported_at, baseline_commit, created_at)
+        INSERT INTO gap_evidence_log (project_id, source_id, payload, fingerprint, reported_at, baseline_commit, provenance, created_at)
         VALUES (${this.projectId}, ${record.source_id}, ${tx.json(record.payload as JsonbParam)},
                 ${record.fingerprint}, ${record.reported_at}, ${record.baseline_commit ?? null},
+                ${record.provenance === null ? null : tx.json(record.provenance as unknown as JsonbParam)},
                 ${new Date().toISOString()})
       `;
     });
@@ -86,6 +90,7 @@ export class GapStore {
       fingerprint: rows[0].fingerprint,
       reported_at: rows[0].reported_at,
       baseline_commit: rows[0].baseline_commit ?? null,
+      provenance: parseJson<EvidenceProvenance | null>(rows[0].provenance) ?? null,
     };
   }
 
@@ -99,13 +104,15 @@ export class GapStore {
       fingerprint: r.fingerprint,
       reported_at: r.reported_at,
       baseline_commit: r.baseline_commit ?? null,
+      provenance: parseJson<EvidenceProvenance | null>(r.provenance) ?? null,
     }));
   }
 
-  /** 证据上报留痕（append-only log，按 created_at 倒序） */
+  /** 证据上报留痕（append-only log，按 created_at 倒序）
+   * @sibom r-ec6f — 同一来源多次上报按时间留存不覆盖不删除，历史经此查询追溯（含 provenance 读回） */
   async getEvidenceHistory(sourceId: string): Promise<EvidenceLogRecord[]> {
     const rows = await this.sql`
-      SELECT id, source_id, payload, fingerprint, reported_at, baseline_commit, created_at
+      SELECT id, source_id, payload, fingerprint, reported_at, baseline_commit, provenance, created_at
       FROM gap_evidence_log
       WHERE project_id = ${this.projectId} AND source_id = ${sourceId}
       ORDER BY created_at DESC
@@ -117,6 +124,7 @@ export class GapStore {
       fingerprint: r.fingerprint,
       reported_at: r.reported_at,
       baseline_commit: r.baseline_commit ?? null,
+      provenance: parseJson<EvidenceProvenance | null>(r.provenance) ?? null,
       created_at: r.created_at,
     }));
   }

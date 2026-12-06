@@ -602,6 +602,8 @@ export async function reportEvidence(
   );
 
   for (const item of items) {
+    // @sibom r-ec5e — 观测是内容与来源的确定性函数：指纹只覆盖 payload，provenance 是归因元数据不入指纹
+    // 指纹未变即跳过——既不刷新归因也不追加留痕，首次观测的归因 stands。
     const fp = fingerprint(item.payload);
     const prev = await ctx.gap.getEvidence(item.source_id);
     if (prev && prev.fingerprint === fp) {
@@ -614,6 +616,7 @@ export async function reportEvidence(
       fingerprint: fp,
       reported_at: item.reported_at ?? now,
       baseline_commit: item.baseline_commit ?? baseline.bom_commit,
+      provenance: item.provenance,
     });
     accepted++;
     // 增量（r-gl5e）：constraint 项标键重算该约束；sibom-tags 项重算全部规则认领。

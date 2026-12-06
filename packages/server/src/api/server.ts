@@ -514,6 +514,8 @@ export function createHonoApp(manager: ProjectManager, authToken?: string): Hono
       payload: it.payload,
       reported_at: it.reported_at ?? it.reportedAt,
       baseline_commit: it.baseline_commit ?? it.baselineCommit,
+      // provenance 入参 camelCase → snake_case 交 zod；旧上报方缺省 → undefined → 必填校验拒（迁移强制）
+      provenance: camelToSnake(it.provenance),
     }));
     const constraintSetId = body.constraint_set_id ?? body.constraintSetId;
     const parsed = EvidenceReportInput.safeParse({
@@ -876,7 +878,7 @@ ${existingSummary || '（暂无）'}
     status: 'ok',
     service: 'sibeaver',
     version: '0.2.0',
-    apiSpecVersion: '2.2.0',
+    apiSpecVersion: '2.4.0',
     buildCommit: process.env.GIT_COMMIT || process.env.SIB_BUILD_COMMIT || null,
     capabilities: [
       'knowledge_trail',

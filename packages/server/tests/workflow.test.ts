@@ -112,6 +112,7 @@ describe('工作流模板薄壳', () => {
       fingerprint: 'fp-review',
       reported_at: '2026-11-09T00:00:00.000Z',
       baseline_commit: null,
+      provenance: null,
     });
 
     const after = await checkWorkflowTemplateGates(ctx, 'wf-1');
