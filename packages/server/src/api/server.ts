@@ -295,7 +295,16 @@ export function createHonoApp(manager: ProjectManager, authToken?: string): Hono
     const slug = c.req.param('project');
     const state = await getProjectState(getCtx(slug));
     const blockers = await currentBlockers(getCtx(slug));
-    return json(c, { witems: state.active_witems, requirements: state.requirements, blockers: blockers.blockers });
+    // @sibom r-ec7g — unverified 认领在驾驶舱显式呈现（行属性，不混入 blockers）
+    const unverifiedClaims = (await getCtx(slug).gap.listClaimFreshness())
+      .filter(record => record.unverified_since !== null)
+      .map(record => ({ rule_id: record.rule_id, file: record.file, unverified_since: record.unverified_since }));
+    return json(c, {
+      witems: state.active_witems,
+      requirements: state.requirements,
+      blockers: blockers.blockers,
+      unverified_claims: unverifiedClaims,
+    });
   });
 
   app.get('/:project/api/v1/stale', async (c) => {
@@ -878,7 +887,7 @@ ${existingSummary || '（暂无）'}
     status: 'ok',
     service: 'sibeaver',
     version: '0.2.0',
-    apiSpecVersion: '2.4.0',
+    apiSpecVersion: '2.5.0',
     buildCommit: process.env.GIT_COMMIT || process.env.SIB_BUILD_COMMIT || null,
     capabilities: [
       'knowledge_trail',

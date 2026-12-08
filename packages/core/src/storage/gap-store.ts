@@ -7,6 +7,7 @@ import type {
   EvidenceRecord,
   GapRowRecord,
   GapStateRecord,
+  SibomClaimFreshnessRecord,
   WaiverRecord,
 } from '../gap/types.js';
 
@@ -127,6 +128,44 @@ export class GapStore {
       provenance: parseJson<EvidenceProvenance | null>(r.provenance) ?? null,
       created_at: r.created_at,
     }));
+  }
+
+  // ── 认领源新鲜度（行属性，不是差距 r-ec7g）─────────────────
+
+  async listClaimFreshness(): Promise<SibomClaimFreshnessRecord[]> {
+    const rows = await this.sql`
+      SELECT rule_id, file, current_hash, verified_hash, unverified_since, updated_at
+      FROM sibom_claim_freshness WHERE project_id = ${this.projectId}
+    `;
+    return rows.map(r => ({
+      rule_id: r.rule_id,
+      file: r.file,
+      current_hash: r.current_hash,
+      verified_hash: r.verified_hash ?? null,
+      unverified_since: r.unverified_since ?? null,
+      updated_at: r.updated_at,
+    }));
+  }
+
+  async upsertClaimFreshness(record: SibomClaimFreshnessRecord): Promise<void> {
+    await this.sql`
+      INSERT INTO sibom_claim_freshness
+        (project_id, rule_id, file, current_hash, verified_hash, unverified_since, updated_at)
+      VALUES (${this.projectId}, ${record.rule_id}, ${record.file}, ${record.current_hash},
+              ${record.verified_hash}, ${record.unverified_since}, ${record.updated_at})
+      ON CONFLICT (project_id, rule_id, file) DO UPDATE SET
+        current_hash = excluded.current_hash,
+        verified_hash = excluded.verified_hash,
+        unverified_since = excluded.unverified_since,
+        updated_at = excluded.updated_at
+    `;
+  }
+
+  async deleteClaimFreshness(ruleId: string, file: string): Promise<void> {
+    await this.sql`
+      DELETE FROM sibom_claim_freshness
+      WHERE project_id = ${this.projectId} AND rule_id = ${ruleId} AND file = ${file}
+    `;
   }
 
   // ── 约束集（独立版本化对账输入）───────────────────────────

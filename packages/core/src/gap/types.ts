@@ -116,7 +116,20 @@ export interface GapRowRecord {
 // ── 证据（上报的资产）────────────────────────────────────────
 // source_id 约定：
 //   constraint:{constraintId}          → { matched, total } 或 { value }
-//   sibom-tags                         → { rules: [{ id, file }] }（@sibom 规则认领）
+//   sibom-tags                         → { rules: [{ id, file, hash? }] }（@sibom 规则认领；hash = 工作树内容指纹 r-ec7g）
+
+/** @sibom r-ec7g — 认领源新鲜度：行属性（不是差距）；由 sibom-tags 证据的源指纹与验证批次对比派生 */
+export interface SibomClaimFreshnessRecord {
+  rule_id: string;
+  file: string;
+  /** 认领文件最近一次上报的工作树内容指纹 */
+  current_hash: string;
+  /** 最近一次验证批次时的指纹；从未验证为 null */
+  verified_hash: string | null;
+  /** unverified 起点（同一轮多次变化保留最早时间）；已清除为 null */
+  unverified_since: string | null;
+  updated_at: string;
+}
 
 // @sibom r-ec1a — 每条观测携带执行者与运行归因，控制面只记录不推断
 // @sibom r-re2b — claim_id 可选：无认领的运行证据以执行会话/工具身份（executor_id+run_ref）归因
@@ -204,7 +217,13 @@ export interface GapView extends GapRowRecord {
 
 export interface EvidenceScene {
   requirement_key: string;
-  files: Array<{ path: string; sibom_tag: string | null }>;
+  files: Array<{
+    path: string;
+    sibom_tag: string | null;
+    /** 认领源变化且无新验证证据的标注（r-ec7g，行属性而非差距） */
+    unverified: boolean;
+    unverified_since: string | null;
+  }>;
   runs: Array<{ label: string; result: 'pass' | 'fail'; reported_at: string }>;
   sibs_nodes: Array<{ id: string; type: string; title: string }>;
 }

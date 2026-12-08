@@ -27,6 +27,9 @@ export interface PackClaim {
 export interface PackAnchor {
   rule_id: string; file: string; reported_at: string; baseline_commit: string | null;
   reason: string; source: string;
+  /** @sibom r-ec7g — 认领源变化且无新验证证据（行属性，不是差距）：随锚点显式呈现 */
+  unverified: boolean;
+  unverified_since: string | null;
 }
 
 export interface ContextPack {
@@ -168,13 +171,21 @@ export async function buildContextPack(ctx: OperationContext, input: ContextPack
   const sibomEvidence = await ctx.gap.getEvidence('sibom-tags');
   const ruleIds = new Set(rules.map(r => r.id));
   const sibomRules = (sibomEvidence?.payload as { rules?: Array<{ id: string; file: string }> } | undefined)?.rules ?? [];
+  const freshness = new Map(
+    (await ctx.gap.listClaimFreshness()).map(record => [`${record.rule_id}\u0000${record.file}`, record]),
+  );
   const anchors: PackAnchor[] = sibomRules
     .filter(r => ruleIds.has(r.id))
-    .map(r => ({
-      rule_id: r.id, file: r.file,
-      reported_at: sibomEvidence?.reported_at ?? '', baseline_commit: sibomEvidence?.baseline_commit ?? null,
-      reason: '选中规则 ∩ sibom-tags 证据', source: 'sibom-tags',
-    }));
+    .map(r => {
+      const fresh = freshness.get(`${r.id}\u0000${r.file}`);
+      return {
+        rule_id: r.id, file: r.file,
+        reported_at: sibomEvidence?.reported_at ?? '', baseline_commit: sibomEvidence?.baseline_commit ?? null,
+        reason: '选中规则 ∩ sibom-tags 证据', source: 'sibom-tags',
+        unverified: fresh?.unverified_since != null,
+        unverified_since: fresh?.unverified_since ?? null,
+      };
+    });
 
   const scopeParts = [`选中 ${selected.size} 个需求键（种子 + deps 1 跳）+ 图边 ≤2 跳（直连与经 witem）`];
   if (input.task) scopeParts.unshift('全文入口匹配（未命中 ≠ 不相关）');

@@ -78,6 +78,8 @@ function constraintKey(c: BomConstraint): string {
   return c.requirement_key ?? GLOBAL_KEY;
 }
 
+const claimIdentity = (ruleId: string, file: string): string => `${ruleId}\u0000${file}`;
+
 // ── 三源计算（纯函数部分 + sibs_query/witem 读图谱）─────────────
 
 /** 重算范围（r-gl5e 增量演化）：ruleKeys 控 Step 1 规则认领、constraintKeys 控 Step 2 约束评估；staleness 恒全量（廉价）。null=全量，空 Set=不重算该类。 */
@@ -566,6 +568,75 @@ function diffBomKeys(oldBom: BomSnapshot, newBom: BomSnapshot): Set<string> {
   return changed;
 }
 
+// ── 认领源新鲜度（r-ec7g）：行属性，不是差距 ─────────────────
+
+interface SibomRuleEntry {
+  id: string;
+  file: string;
+  hash?: string;
+}
+
+/**
+ * @sibom r-ec7g — 认领源指纹对比（行属性，不是差距）：
+ * - 首次观测即基线化（无「上次验证」可比，不标 unverified）；
+ * - 源指纹 ≠ 上次验证指纹且本批次无验证证据（test_result 类约束观测）→ unverified；
+ * - 源指纹回到已验证值，或验证批次携带当前指纹 → 清除；
+ * - 仅当上报方声明完整快照（payload.complete=true）时才剔除已移除认领，非完整清单不删状态。
+ */
+async function updateClaimFreshness(
+  ctx: OperationContext,
+  rules: SibomRuleEntry[],
+  batchVerified: boolean,
+  complete: boolean,
+  now: string,
+): Promise<void> {
+  const present = new Set<string>();
+  const entries = new Map<string, SibomRuleEntry>();
+  for (const rule of rules) {
+    if (typeof rule?.id !== 'string' || typeof rule?.file !== 'string') continue;
+    const identity = claimIdentity(rule.id, rule.file);
+    present.add(identity);
+    if (typeof rule.hash === 'string' && rule.hash !== '') entries.set(identity, rule);
+  }
+  const existing = new Map(
+    (await ctx.gap.listClaimFreshness()).map(record => [claimIdentity(record.rule_id, record.file), record]),
+  );
+  for (const [identity, entry] of entries) {
+    const hash = entry.hash as string;
+    const prev = existing.get(identity);
+    if (!prev) {
+      await ctx.gap.upsertClaimFreshness({
+        rule_id: entry.id, file: entry.file, current_hash: hash,
+        verified_hash: hash, unverified_since: null, updated_at: now,
+      });
+      continue;
+    }
+    if (hash === prev.verified_hash) {
+      // 源内容与上次验证一致（含改回已验证版本）→ 清除既有标注
+      if (prev.unverified_since !== null || prev.current_hash !== hash) {
+        await ctx.gap.upsertClaimFreshness({
+          ...prev, current_hash: hash, verified_hash: hash, unverified_since: null, updated_at: now,
+        });
+      }
+      continue;
+    }
+    if (!batchVerified && prev.current_hash === hash && prev.unverified_since !== null) continue; // 已标注且无新变化
+    await ctx.gap.upsertClaimFreshness({
+      rule_id: entry.id, file: entry.file, current_hash: hash,
+      verified_hash: batchVerified ? hash : prev.verified_hash,
+      unverified_since: batchVerified ? null : (prev.unverified_since ?? now),
+      updated_at: now,
+    });
+  }
+  if (complete) {
+    for (const [identity, record] of existing) {
+      if (!present.has(identity)) {
+        await ctx.gap.deleteClaimFreshness(record.rule_id, record.file);
+      }
+    }
+  }
+}
+
 // ── 证据上报（推，不是拉；增量重算 r-gl5e）────────────────────
 
 export interface EvidenceReportResult extends ReconcileResult {
@@ -600,8 +671,24 @@ export async function reportEvidence(
   const constraintByIdKey = new Map(
     constraints.constraints.map(c => [c.id, constraintKey(c)]),
   );
+  const constraintById = new Map(constraints.constraints.map(c => [c.id, c]));
+  // 验证批次 = 同批次含 test_result 类约束观测（测试实际执行）。
+  // --report 默认会自动上报 code_pattern 观测（多为缓存），不作为验证证据。
+  const batchVerified = items.some(item => {
+    const match = item.source_id.match(/^constraint:(.+)$/);
+    return match !== null && constraintById.get(match[1])?.condition.evidence_type === 'test_result';
+  });
 
   for (const item of items) {
+    if (item.source_id === 'sibom-tags') {
+      const payload = item.payload as { rules?: unknown; complete?: unknown } | undefined;
+      if (Array.isArray(payload?.rules)) {
+        // sibom-tags 项被指纹跳过也参与新鲜度更新（验证批次可清除标注）
+        await updateClaimFreshness(
+          ctx, payload.rules as SibomRuleEntry[], batchVerified, payload?.complete === true, now,
+        );
+      }
+    }
     // @sibom r-ec5e — 观测是内容与来源的确定性函数：指纹只覆盖 payload，provenance 是归因元数据不入指纹
     // 指纹未变即跳过——既不刷新归因也不追加留痕，首次观测的归因 stands。
     const fp = fingerprint(item.payload);
@@ -767,11 +854,21 @@ export async function buildEvidenceScene(
   const ruleIds = new Set((requirement?.rules ?? []).map(rule => rule.id));
   // files 由当前 sibom-tags 证据与基线规则归属求交派生；无基线时为空
   const sibomEv = evidence.find(ev => ev.source_id === 'sibom-tags');
+  const freshness = new Map(
+    (await ctx.gap.listClaimFreshness()).map(record => [claimIdentity(record.rule_id, record.file), record]),
+  );
   if (sibomEv && ruleIds.size > 0) {
     const claims = (sibomEv.payload as { rules?: Array<{ id: string; file: string }> }).rules ?? [];
     for (const claim of claims) {
       if (!ruleIds.has(claim.id)) continue;
-      scene.files.push({ path: claim.file, sibom_tag: `@sibom ${claim.id}` });
+      // @sibom r-ec7g — 认领源新鲜度是行属性：在对照视图显式标注，不进差距三型
+      const fresh = freshness.get(claimIdentity(claim.id, claim.file));
+      scene.files.push({
+        path: claim.file,
+        sibom_tag: `@sibom ${claim.id}`,
+        unverified: fresh?.unverified_since != null,
+        unverified_since: fresh?.unverified_since ?? null,
+      });
     }
   }
 

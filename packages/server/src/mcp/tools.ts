@@ -253,10 +253,12 @@ export function slimCockpitResult(result: any): any {
         blocks: list(item?.blocks).length,
       };
     });
+    const unverified = list(data.unverifiedClaims ?? data.unverified_claims);
     content.text = JSON.stringify(snakeToCamel({
       witems: { count: witems.length, items: witems },
       requirements: { count: requirements.length, items: requirements },
       blockers: { count: blockers.length, items: blockers },
+      unverified_claims: { count: unverified.length, items: unverified.slice(0, 5) },
     }), null, 2);
   } catch {
     // 非 JSON 文本——保持原样
@@ -324,7 +326,7 @@ const BASELINE_SHAPE = {
 const EVIDENCE_REPORT_SHAPE = {
   items: z.array(z.object({
     source_id: z.string().describe('证据源 ID：constraint:{id} / sibom-tags'),
-    payload: z.unknown().describe('证据载荷（constraint: {matched,total} 或 {value}；sibom-tags: {rules:[{id,file}]}）'),
+    payload: z.unknown().describe('证据载荷（constraint: {matched,total} 或 {value}；sibom-tags: {rules:[{id,file,hash}]}，hash 为工作树内容指纹 r-ec7g）'),
     provenance: z.object({
       executor_id: z.string().describe('产生观测的执行者（harness 或外部工具）'),
       run_ref: z.string().describe('运行/会话引用，用于重放与归因'),
@@ -579,7 +581,7 @@ const TOOL_CATALOG: ToolDef[] = [
   },
   {
     name: 'get_evidence_scene',
-    description: '按需求键聚合证据对照视图（文件 @sibom 标签 / 约束运行结果 / sibs 节点）',
+    description: '按需求键聚合证据对照视图（文件 @sibom 标签与 unverified 新鲜度标注 / 约束运行结果 / sibs 节点）',
     shape: {
       requirement_key: z.string().describe('需求键（domain/req）'),
     },
@@ -924,12 +926,21 @@ const TOOL_CATALOG: ToolDef[] = [
   },
   {
     name: 'cockpit',
-    description: '驾驶舱视图：目标 + 进度 + 阻塞项',
+    description: '驾驶舱视图：目标 + 进度 + 阻塞项 + 未验证认领',
     shape: {},
     run: async (ctx) => {
       const state = await getProjectState(ctx);
       const blockers = await currentBlockers(ctx);
-      return { witems: state.active_witems, requirements: state.requirements, blockers: blockers.blockers };
+      // @sibom r-ec7g — unverified 认领在驾驶舱显式呈现（行属性，不混入 blockers）
+      const unverifiedClaims = (await ctx.gap.listClaimFreshness())
+        .filter(record => record.unverified_since !== null)
+        .map(record => ({ rule_id: record.rule_id, file: record.file, unverified_since: record.unverified_since }));
+      return {
+        witems: state.active_witems,
+        requirements: state.requirements,
+        blockers: blockers.blockers,
+        unverified_claims: unverifiedClaims,
+      };
     },
   },
   {

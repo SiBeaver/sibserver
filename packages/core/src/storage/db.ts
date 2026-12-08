@@ -235,6 +235,18 @@ ALTER TABLE gap_evidence ADD COLUMN IF NOT EXISTS baseline_commit TEXT;
 -- 证据来源归因（r-ec1a / r-re2b）：JSONB blob（snake_case 键），旧行为 NULL
 ALTER TABLE gap_evidence ADD COLUMN IF NOT EXISTS provenance JSONB;
 
+-- 认领源新鲜度（r-ec7g）：行属性不是差距；由 sibom-tags 源指纹与验证批次对比派生
+CREATE TABLE IF NOT EXISTS sibom_claim_freshness (
+  project_id TEXT NOT NULL REFERENCES projects(slug),
+  rule_id TEXT NOT NULL,
+  file TEXT NOT NULL,
+  current_hash TEXT NOT NULL,
+  verified_hash TEXT,
+  unverified_since TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, rule_id, file)
+);
+
 -- 证据上报 append-only 留痕（r-el3c：基线前移后旧版本关联可查）
 CREATE TABLE IF NOT EXISTS gap_evidence_log (
   id BIGSERIAL PRIMARY KEY,
